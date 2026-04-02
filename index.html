@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Firebirds 50/50 Advisor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-white min-h-screen">
+<div class="max-w-md mx-auto px-4 py-6 pb-16">
+
+  <!-- HEADER -->
+  <header class="text-center mb-5">
+    <h1 class="text-2xl font-black tracking-widest text-orange-400">FIREBIRDS 50/50</h1>
+    <p class="text-xs text-gray-500 mt-1">Should you buy 300 tickets for $100?</p>
+    <button id="resetBtn" onclick="clearAll()"
+      class="hidden mt-3 text-xs text-red-500 hover:text-red-400 active:text-red-300 border border-red-900 hover:border-red-700 rounded-full px-4 py-1 transition-colors">
+      ↺ Start over
+    </button>
+  </header>
+
+  <!-- INPUT -->
+  <section class="bg-gray-800 rounded-2xl p-4 mb-4">
+    <label class="block text-xs font-semibold text-gray-400 tracking-widest mb-2">PRIZE BOARD SHOWS</label>
+    <div class="flex gap-2">
+      <div class="relative flex-1">
+        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xl font-bold select-none">$</span>
+        <input id="prizeInput" type="number" inputmode="numeric" min="0" step="1" placeholder="0"
+          class="w-full bg-gray-700 border border-gray-600 focus:border-orange-400 focus:outline-none
+                 rounded-xl pl-8 pr-3 py-3 text-2xl font-bold text-white caret-orange-400">
+      </div>
+      <button onclick="addEntry()"
+        class="bg-orange-500 hover:bg-orange-400 active:bg-orange-600 active:scale-95
+               text-white font-black px-5 rounded-xl text-lg select-none touch-manipulation transition-all">
+        LOG
+      </button>
+    </div>
+  </section>
+
+  <!-- EMPTY STATE -->
+  <div id="emptyState" class="text-center py-16 text-gray-600">
+    <div class="text-6xl mb-4">🏒</div>
+    <div class="text-base font-medium">Watch the prize board and enter the amount shown</div>
+    <div class="text-sm mt-2 text-gray-700">Log readings as the game progresses — more readings = tighter estimate</div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results" class="hidden space-y-3">
+
+    <!-- VERDICT CARD -->
+    <div id="verdictCard" class="rounded-2xl p-5 text-center transition-colors duration-300">
+      <div id="verdictLabel" class="text-5xl font-black tracking-widest mb-2"></div>
+      <div id="verdictSub" class="text-sm opacity-80"></div>
+    </div>
+
+    <!-- DATA-DRIVEN EV RANGE -->
+    <div class="bg-gray-800 rounded-2xl p-4">
+      <div class="flex items-baseline justify-between mb-3">
+        <span class="text-xs font-semibold text-gray-500 tracking-widest">EV BASED ON YOUR LOG</span>
+        <span class="text-xs text-gray-600">$100 = break even</span>
+      </div>
+      <div class="grid grid-cols-2 gap-3 mb-3">
+        <div class="bg-gray-700 rounded-xl p-3 text-center">
+          <div class="text-xs text-gray-400 mb-1">Worst case</div>
+          <div id="evConservative" class="text-2xl font-bold text-red-400"></div>
+          <div class="text-xs text-gray-600 mt-1">others bought efficiently</div>
+        </div>
+        <div class="bg-gray-700 rounded-xl p-3 text-center">
+          <div class="text-xs text-gray-400 mb-1">Best case</div>
+          <div id="evOptimistic" class="text-2xl font-bold text-green-400"></div>
+          <div class="text-xs text-gray-600 mt-1">others bought $10 packs</div>
+        </div>
+      </div>
+
+      <!-- Visual EV range bar -->
+      <div id="evRangeBar" class="mt-1">
+        <div class="relative h-6 bg-gray-700 rounded-full overflow-hidden">
+          <!-- Breakeven marker at $100 -->
+          <div id="breakevenMarker" class="absolute top-0 h-full w-px bg-white opacity-40 z-10"></div>
+          <!-- EV range fill -->
+          <div id="evRangeFill" class="absolute top-0 h-full rounded-full"></div>
+        </div>
+        <div class="flex justify-between text-xs text-gray-700 mt-1">
+          <span id="rangeMin">$0</span>
+          <span class="text-gray-600">$100 breakeven</span>
+          <span id="rangeMax"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- UNCERTAIN: Slider tiebreaker (shown only when range straddles $100) -->
+    <div id="sliderSection" class="hidden bg-gray-800 rounded-2xl p-4 space-y-3">
+      <div class="text-xs font-semibold text-gray-500 tracking-widest">REFINE YOUR ESTIMATE</div>
+      <div class="text-xs text-gray-400">The log data alone can't resolve this — it depends on the buyer mix.
+        Adjust to reflect what you see at the kiosks:</div>
+      <div>
+        <div class="flex justify-between items-baseline mb-2">
+          <span class="text-sm text-gray-300">% buying $10 or $29 packs</span>
+          <span id="sliderPct" class="text-sm font-bold text-white">70%</span>
+        </div>
+        <input id="casualSlider" type="range" min="0" max="100" value="70"
+          oninput="onSlider(this.value)" class="w-full accent-orange-400">
+        <div class="flex justify-between text-xs text-gray-600 mt-1">
+          <span>← All 300/$100</span>
+          <span>All 3/$10 →</span>
+        </div>
+      </div>
+      <div class="border-t border-gray-700 pt-3 flex items-center justify-between">
+        <span class="text-sm text-gray-400">Estimated EV at this mix</span>
+        <span id="sliderEV" class="text-xl font-bold"></span>
+      </div>
+    </div>
+
+    <!-- TICKET STATS -->
+    <div class="bg-gray-800 rounded-2xl p-4">
+      <div class="text-xs font-semibold text-gray-500 tracking-widest mb-3">TICKET ANALYSIS</div>
+      <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+        <div class="text-gray-500">Your tickets</div>
+        <div class="text-right font-semibold text-white">300</div>
+
+        <div class="text-gray-500">Others' tickets (range)</div>
+        <div id="statOtherRange" class="text-right font-semibold text-white"></div>
+
+        <div class="text-gray-500">Your ticket share (range)</div>
+        <div id="statShareRange" class="text-right font-semibold text-white"></div>
+
+        <div class="text-gray-500">Current prize pool</div>
+        <div id="statCurrentPrize" class="text-right font-semibold text-white"></div>
+
+        <div class="text-gray-500">Prize if you win</div>
+        <div id="statPrizeIfWin" class="text-right font-semibold text-orange-300"></div>
+      </div>
+    </div>
+
+    <!-- PRIZE HISTORY -->
+    <div class="bg-gray-800 rounded-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-gray-700">
+        <span class="text-xs font-semibold text-gray-400 tracking-widest">PRIZE LOG</span>
+        <button onclick="clearAll()"
+          class="text-xs text-red-400 hover:text-red-300 active:text-red-200 transition-colors">
+          New game
+        </button>
+      </div>
+      <!-- Horizontal scroll for the wider table -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs" style="min-width:380px">
+          <thead>
+            <tr class="text-gray-600 border-b border-gray-700">
+              <th class="text-left px-3 py-2">Time</th>
+              <th class="text-right px-3 py-2">Prize</th>
+              <th class="text-right px-3 py-2">+Inc</th>
+              <th class="text-right px-3 py-2">Spend</th>
+              <th class="text-right px-3 py-2">Min tix</th>
+              <th class="text-right px-3 py-2">Max tix</th>
+              <th class="text-right px-3 py-2">Signal</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+      <!-- Running totals footer -->
+      <div id="totalsRow" class="hidden border-t border-gray-600 bg-gray-750 px-3 py-2 text-xs">
+        <div class="flex justify-between text-gray-400">
+          <span class="font-semibold text-gray-300">Totals (all windows)</span>
+          <span>Min: <span id="totalMin" class="text-green-400 font-bold"></span>
+            &nbsp; Max: <span id="totalMax" class="text-red-400 font-bold"></span> tickets</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- INFO ACCORDION -->
+    <div>
+      <button onclick="toggleInfo()"
+        class="w-full flex justify-between items-center text-xs text-gray-600 hover:text-gray-400 py-3 transition-colors">
+        <span>How does the math work?</span>
+        <span id="infoArrow" class="font-bold">▼</span>
+      </button>
+      <div id="infoBody" class="hidden text-xs text-gray-500 space-y-2.5 pb-4 border-t border-gray-800 pt-3">
+        <p><strong class="text-gray-300">The four ticket tiers:</strong></p>
+        <ul class="ml-3 space-y-1 text-gray-600">
+          <li>$10 → 3 tickets &nbsp;<span class="text-gray-700">(0.30/dollar — casual)</span></li>
+          <li>$29 → 15 tickets <span class="text-gray-700">(0.52/dollar — casual)</span></li>
+          <li>$40 → 80 tickets <span class="text-gray-700">(2.00/dollar — savvy)</span></li>
+          <li class="text-orange-500 font-semibold">$100 → 300 tickets (3.00/dollar — you, best rate)</li>
+        </ul>
+        <p>The prize = 50% of all ticket sales. You win by holding the drawn ticket.</p>
+        <p>Your EV = <em>(your 300 tickets ÷ total tickets)</em> × prize. When casual buyers spend a lot for few tickets, they inflate the prize without proportional competition — your structural advantage.</p>
+        <p><strong class="text-gray-300">How per-increment analysis works:</strong> Each time the board jumps by $X, $2X in tickets were sold in that window. Because ticket bundles come in fixed sizes ($10, $29, $40, $100), we can bound the possible ticket counts. A jump of $40 means $80 spent — which proves no $100 bundle was purchased (can't buy 80% of a bundle). The app computes min/max tickets for every observed window and sums them.</p>
+        <p><strong class="text-gray-300">Worst case:</strong> For each window, assume others bought as many tickets per dollar as possible (greedy fill: $100 bundles first, then $40, $29, $10). This is the most pessimistic assumption about your odds.</p>
+        <p><strong class="text-gray-300">Best case:</strong> For each window, assume others bought entirely at $10/3 tickets (fewest tickets per dollar). This is the most optimistic assumption.</p>
+        <p><strong class="text-gray-300">More readings = tighter bounds:</strong> A single large reading (say $4,000) gives a very wide range. Ten smaller readings covering the same $4,000 total give tighter per-window constraints — especially if many windows are < $100 spend, proving no $100 bundles.</p>
+        <p><strong class="text-gray-300">Why worst case ≈ $50 when large:</strong> If the board shows a jump of exactly $50, $100 was spent — consistent with exactly one $100 bundle (300 tickets). The greedy worst case assigns 300 tickets to that $100. Since prize = 50% of spend, buying at the same rate as everyone else always returns ~$50.</p>
+        <p class="text-yellow-800">Statistical expectation only — individual outcomes are random. Historical jackpots: $1,549 – $9,666 (avg ≈ $4,900).</p>
+      </div>
+    </div>
+
+  </div><!-- /results -->
+</div>
+
+<script>
+// ── Constants ─────────────────────────────────────────────────────────────────
+const MY_TICKETS = 300;
+const MY_COST    = 100; // dollars
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let entries    = [];
+let casualFrac = 0.70;
+
+(function init() {
+  try { entries = JSON.parse(localStorage.getItem('ff5050') || '[]'); } catch (_) {}
+  render();
+})();
+
+// ── Core Math ─────────────────────────────────────────────────────────────────
+
+/**
+ * Maximum tickets achievable from a given spend (worst-case for me).
+ * Greedy fill: $100 bundles (300 tix) → $40 (80 tix) → $29 (15 tix) → $10 (3 tix).
+ * This maximises T_others and thus minimises our EV.
+ */
+function maxTickets(spend) {
+  const tiers = [[300,100],[80,40],[15,29],[3,10]];
+  let t = 0, r = Math.round(spend);
+  for (let i = 0; i < tiers.length; i++) {
+    const tix = tiers[i][0], price = tiers[i][1];
+    const n = Math.floor(r / price);
+    t += n * tix;
+    r -= n * price;
+  }
+  return t;
+}
+
+/**
+ * Minimum tickets achievable from a given spend (best-case for me).
+ * Assumes all spending at $10/3 tickets (worst rate for buyers, best for me).
+ * floor(spend/10)*3 — uses the $10 tier exhaustively.
+ */
+function minTickets(spend) {
+  return Math.floor(spend / 10) * 3;
+}
+
+/**
+ * Per-increment ticket bounds.
+ * Each observed prize increment ΔP implies approximately 2×ΔP in ticket spend for that window.
+ * Returns { minTix, maxTix, spend, tierDPossible }.
+ *
+ * Key insight: if spend < $100, a $100 bundle is impossible (can't buy 0.8 of a bundle),
+ * so maxTix is capped at what Tier C ($40/80tix) and below can achieve.
+ */
+function windowBounds(inc) {
+  if (inc <= 0) return { minTix: 0, maxTix: 0, spend: 0, tierDPossible: false };
+  const spend        = inc * 2;
+  const tierDPossible = spend >= 100;
+  return {
+    minTix: minTickets(spend),
+    maxTix: maxTickets(spend),
+    spend,
+    tierDPossible,
+  };
+}
+
+/**
+ * Compute cumulative ticket bounds across all logged entries.
+ * The first entry is treated as an increment from $0 (represents all pre-tracking sales).
+ * Returns { otMin, otMax, windows[] } where each window has per-increment bounds.
+ */
+function computeBounds(entries) {
+  if (entries.length === 0) return { otMin: 0, otMax: 0, windows: [] };
+
+  const windows = [];
+  let otMin = 0, otMax = 0;
+
+  // First entry: increment from $0
+  const w0 = windowBounds(entries[0].prize);
+  windows.push({ ...w0, label: 'Opening', prize: entries[0].prize });
+  otMin += w0.minTix;
+  otMax += w0.maxTix;
+
+  for (let i = 1; i < entries.length; i++) {
+    const inc = entries[i].prize - entries[i - 1].prize;
+    const w = windowBounds(inc);
+    windows.push({ ...w, label: null, inc, prize: entries[i].prize });
+    otMin += w.minTix;
+    otMax += w.maxTix;
+  }
+
+  return { otMin, otMax, windows };
+}
+
+/**
+ * Expected value of buying MY_TICKETS at MY_COST, given others' ticket count and current prize.
+ * EV = (300 / (300 + T_others)) × (currentPrize + 50)
+ */
+function calcEV(othersTickets, currentPrize) {
+  const total    = MY_TICKETS + othersTickets;
+  const newPrize = currentPrize + MY_COST / 2;
+  return (MY_TICKETS / total) * newPrize;
+}
+
+/**
+ * Slider-based estimate: cf = fraction of others' spend at Tier A; rest at Tier D.
+ * Used only when the data-driven range straddles $100 (uncertain verdict).
+ */
+function sliderTickets(othersSpend, cf) {
+  return Math.floor(othersSpend * cf / 10) * 3
+       + Math.floor(othersSpend * (1 - cf) / 100) * 300;
+}
+
+/**
+ * For a given increment, produce a human-readable signal string.
+ * Key logical deductions:
+ *   spend < $100  → no $100 bundle possible (can't buy a fraction of a bundle)
+ *   spend >= $100 → $100 bundle(s) possible but not certain
+ *   spend % $100 == 0 → spend is entirely explainable by $100 bundles alone
+ *   inc % $50 != 0 → spend not a multiple of $100, at least some non-$100 buying
+ */
+function incrementSignal(inc) {
+  if (inc <= 0) return '—';
+  const spend = inc * 2;
+  if (spend < 100)       return '✓ No $100 buys';
+  if (spend % 100 === 0) return '⚠ $100 buys likely';
+  return '⚠ $100 buys possible';
+}
+
+// ── UI Utilities ──────────────────────────────────────────────────────────────
+
+function $$(id) { return document.getElementById(id); }
+
+function fmtDollars(n) { return '$' + Math.round(n).toLocaleString(); }
+
+function fmtTime(ts) {
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * Verdict based on data-driven EV bounds:
+ *   BUY         → even worst-case EV ≥ $100 (profitable regardless of buyer mix)
+ *   PASS        → even best-case EV < $100  (unprofitable regardless of buyer mix)
+ *   UNCERTAIN   → range straddles $100 (depends on actual buyer mix)
+ */
+function getVerdict(evCon, evOpt) {
+  if (evCon >= MY_COST) return {
+    label: 'BUY',
+    sub:   `Profitable even in the worst case (EV ${fmtDollars(evCon)}–${fmtDollars(evOpt)})`,
+    bg:    'bg-green-900', ring: 'ring-2 ring-green-500',
+  };
+  if (evOpt < MY_COST) return {
+    label: 'PASS',
+    sub:   `Not profitable even in the best case (EV ${fmtDollars(evCon)}–${fmtDollars(evOpt)})`,
+    bg:    'bg-red-950', ring: 'ring-2 ring-red-800',
+  };
+  return {
+    label: 'UNCERTAIN',
+    sub:   `EV is ${fmtDollars(evCon)}–${fmtDollars(evOpt)} — use the mix estimate below`,
+    bg:    'bg-yellow-950', ring: 'ring-2 ring-yellow-600',
+  };
+}
+
+// ── Event Handlers ────────────────────────────────────────────────────────────
+
+function addEntry() {
+  const inp = $$('prizeInput');
+  const val = parseInt(inp.value, 10);
+  if (isNaN(val) || val < 0) { inp.focus(); return; }
+  entries.push({ prize: val, ts: Date.now() });
+  try { localStorage.setItem('ff5050', JSON.stringify(entries)); } catch (_) {}
+  inp.value = '';
+  inp.focus();
+  render();
+}
+
+function clearAll() {
+  if (!confirm('Start fresh for a new game? This will clear all logged entries.')) return;
+  entries = [];
+  try { localStorage.removeItem('ff5050'); } catch (_) {}
+  render();
+}
+
+function onSlider(v) {
+  casualFrac = parseInt(v, 10) / 100;
+  $$('sliderPct').textContent = v + '%';
+  renderSlider(); // lightweight update, avoid full re-render
+}
+
+function toggleInfo() {
+  const body  = $$('infoBody');
+  const arrow = $$('infoArrow');
+  body.classList.toggle('hidden');
+  arrow.textContent = body.classList.contains('hidden') ? '▼' : '▲';
+}
+
+// ── Render helpers ────────────────────────────────────────────────────────────
+
+function renderSlider() {
+  // Called when only the slider changes — recompute slider EV without full render
+  if (entries.length === 0) return;
+  const prize  = entries[entries.length - 1].prize;
+  const spend  = prize * 2;
+  const otSlid = sliderTickets(spend, casualFrac);
+  const evSlid = calcEV(otSlid, prize);
+  const el     = $$('sliderEV');
+  el.textContent = fmtDollars(evSlid);
+  el.className   = 'text-xl font-bold ' + (evSlid >= MY_COST ? 'text-green-400' : 'text-red-400');
+}
+
+// ── Main Render ───────────────────────────────────────────────────────────────
+
+function render() {
+  const has = entries.length > 0;
+  $$('emptyState').classList.toggle('hidden', has);
+  $$('results').classList.toggle('hidden', !has);
+  $$('resetBtn').classList.toggle('hidden', !has);
+  if (!has) return;
+
+  const prize = entries[entries.length - 1].prize;
+  const { otMin, otMax, windows } = computeBounds(entries);
+
+  // EV bounds (otMax = worst for me = conservative EV; otMin = best for me = optimistic EV)
+  const evCon = calcEV(otMax, prize);
+  const evOpt = calcEV(otMin, prize);
+
+  // ── Verdict ──
+  const v  = getVerdict(evCon, evOpt);
+  const vc = $$('verdictCard');
+  vc.className = `rounded-2xl p-5 text-center transition-colors duration-300 ${v.bg} ${v.ring}`;
+  $$('verdictLabel').textContent = v.label;
+  $$('verdictSub').textContent   = v.sub;
+
+  // ── EV cards ──
+  $$('evConservative').textContent = fmtDollars(evCon);
+  $$('evOptimistic').textContent   = fmtDollars(evOpt);
+
+  // ── EV range bar ──
+  // Scale: left edge = $0, right edge = max(evOpt * 1.2, 200)
+  const barMax = Math.max(evOpt * 1.15, 200);
+  const pctOf  = (val) => Math.min(Math.max(val / barMax * 100, 0), 100);
+  const conPct = pctOf(evCon);
+  const optPct = pctOf(evOpt);
+  const bePct  = pctOf(MY_COST); // breakeven marker position
+
+  $$('breakevenMarker').style.left = bePct + '%';
+  $$('rangeMax').textContent = fmtDollars(barMax);
+
+  const fill = $$('evRangeFill');
+  fill.style.left  = conPct + '%';
+  fill.style.width = Math.max(optPct - conPct, 1) + '%';
+  // Color: all above $100 → green, all below → red, straddles → yellow
+  if (evCon >= MY_COST)      fill.className = 'absolute top-0 h-full rounded-full bg-green-600';
+  else if (evOpt < MY_COST)  fill.className = 'absolute top-0 h-full rounded-full bg-red-700';
+  else                        fill.className = 'absolute top-0 h-full rounded-full bg-yellow-600';
+
+  // ── Uncertain slider section ──
+  const isUncertain = evCon < MY_COST && evOpt >= MY_COST;
+  $$('sliderSection').classList.toggle('hidden', !isUncertain);
+  if (isUncertain) renderSlider();
+
+  // ── Ticket stats ──
+  const shareWorst = (MY_TICKETS / (MY_TICKETS + otMax)) * 100;
+  const shareBest  = (MY_TICKETS / (MY_TICKETS + otMin)) * 100;
+
+  $$('statOtherRange').textContent  =
+    otMin.toLocaleString() + ' – ' + otMax.toLocaleString();
+  $$('statShareRange').textContent  =
+    shareWorst.toFixed(2) + '% – ' + shareBest.toFixed(2) + '%';
+  $$('statCurrentPrize').textContent = fmtDollars(prize);
+  $$('statPrizeIfWin').textContent   = fmtDollars(prize + MY_COST / 2);
+
+  // ── History table ──
+  const tbody = $$('historyBody');
+  tbody.innerHTML = '';
+
+  // Display newest-first; windows[] is oldest-first, so reverse index mapping
+  const displayWindows = [...windows].reverse();
+
+  displayWindows.forEach((w, di) => {
+    const origIdx = windows.length - 1 - di;
+    const entry   = entries[origIdx];
+    const isFirst = origIdx === 0;
+    const inc     = isFirst ? entry.prize : w.inc; // inc from this window
+    const incSign = inc > 0 ? '+' : (inc < 0 ? '' : '±');
+    const incColor = inc > 0 ? 'text-green-400' : 'text-gray-600';
+
+    const tr = document.createElement('tr');
+    tr.className = 'border-b border-gray-700 last:border-0';
+    tr.innerHTML = `
+      <td class="px-3 py-2 text-gray-400">${fmtTime(entry.ts)}</td>
+      <td class="px-3 py-2 text-right font-semibold">${fmtDollars(entry.prize)}</td>
+      <td class="px-3 py-2 text-right ${incColor}">
+        ${isFirst ? '—' : incSign + fmtDollars(inc)}
+      </td>
+      <td class="px-3 py-2 text-right text-gray-500">
+        ${isFirst ? fmtDollars(w.spend) : fmtDollars(w.spend)}
+      </td>
+      <td class="px-3 py-2 text-right text-green-600 font-medium">
+        ${w.minTix > 0 ? w.minTix.toLocaleString() : '—'}
+      </td>
+      <td class="px-3 py-2 text-right text-red-500 font-medium">
+        ${w.maxTix > 0 ? w.maxTix.toLocaleString() : '—'}
+      </td>
+      <td class="px-3 py-2 text-right text-gray-600">
+        ${isFirst ? (w.tierDPossible ? '⚠ $100 possible' : '✓ No $100') : incrementSignal(inc)}
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  // Totals footer
+  const totRow = $$('totalsRow');
+  totRow.classList.toggle('hidden', windows.length <= 1);
+  if (windows.length > 1) {
+    $$('totalMin').textContent = otMin.toLocaleString();
+    $$('totalMax').textContent = otMax.toLocaleString();
+  }
+}
+
+// Enter key submits
+$$('prizeInput').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') addEntry();
+});
+</script>
+</body>
+</html>
